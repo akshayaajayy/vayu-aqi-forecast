@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vayu · AQI Forecast for Indian Cities</title>
+  <meta name="description" content="Next-day AQI category prediction for Indian cities using a trained Random Forest model.">
+  <meta name="theme-color" content="#0b1d3a">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+<body data-bs-spy="scroll" data-bs-target="#mainNav" data-bs-root-margin="-90px 0px -60% 0px" data-bs-smooth-scroll="true">
+
+<a class="skip-link" href="#predict">Skip to the forecast form</a>
+
+<!-- Signature AQI spectrum strip -->
+<div class="aqi-strip" aria-hidden="true"></div>
+
+<nav class="navbar navbar-expand-lg app-nav sticky-top" aria-label="Main navigation">
+  <div class="container">
+    <a class="navbar-brand" href="#top">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3M3 12h6"/></svg>
+      </span>
+      <span class="brand-text">Vayu<small>AQI Forecast · Indian Cities</small></span>
+    </a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu" aria-controls="navMenu" aria-expanded="false" aria-label="Toggle navigation">
+      <span class="toggler-bar"></span><span class="toggler-bar"></span><span class="toggler-bar"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navMenu">
+      <ul class="navbar-nav mx-lg-auto" id="mainNav">
+        <li class="nav-item"><a class="nav-link" href="#top">Overview</a></li>
+        <li class="nav-item"><a class="nav-link" href="#cities">Cities</a></li>
+        <li class="nav-item"><a class="nav-link" href="#predict">Forecast</a></li>
+        <li class="nav-item"><a class="nav-link" href="#insights">Historical data</a></li>
+        <li class="nav-item"><a class="nav-link" href="#about">About</a></li>
+      </ul>
+      <a href="#predict" class="btn btn-brand nav-cta">Run a forecast <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+</nav>
+
+<main id="top">
+
+  <!-- Overview -->
+  <header class="hero">
+    <div class="hero-grid" aria-hidden="true"></div>
+    <div class="container position-relative">
+      <div class="row align-items-center g-5">
+        <div class="col-lg-7">
+          <span class="eyebrow eyebrow-light"><i></i>Next-day air quality forecasting</span>
+          <h1 class="hero-title">Tomorrow's air quality, read from today's numbers.</h1>
+          <p class="hero-lead">
+            Enter today's air quality index and a few recent readings for a city, and Vayu predicts
+            which AQI category tomorrow is most likely to fall into. It uses a Random Forest model trained on
+            historical daily AQI data from Indian cities.
+          </p>
+          <div class="d-flex flex-wrap gap-2">
+            <a href="#predict" class="btn btn-light-solid">Make a prediction</a>
+            <a href="#insights" class="btn btn-ghost">Explore historical data</a>
+          </div>
+        </div>
+
+        <div class="col-lg-5">
+          <div class="console" aria-label="Model summary">
+            <div class="console-head">
+              <span class="console-title">Model at a glance</span>
+              <span class="console-tag"><i></i>{{ model_info.name or "Random Forest" }}</span>
+            </div>
+            <div class="stat-grid">
+              <div class="stat"><span class="stat-value">{{ cities|length }}</span><span class="stat-label">cities supported</span></div>
+              <div class="stat"><span class="stat-value">6</span><span class="stat-label">AQI categories</span></div>
+              <div class="stat"><span class="stat-value">{{ model_info.accuracy }}</span><span class="stat-label">test accuracy</span></div>
+              <div class="stat"><span class="stat-value">{{ model_info.macro_f1 }}</span><span class="stat-label">test macro F1-score</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {% if categories %}
+      <div class="scale" aria-label="AQI category scale">
+        {% for c in categories %}
+        <div class="scale-seg" style="--seg:{{ c.color }}">
+          <span class="scale-bar"></span>
+          <span class="scale-name">{{ c.name }}</span>
+          <span class="scale-range">{{ c.range }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </header>
+
+  <div class="container">
+    <ol class="steps">
+      <li class="step"><span class="step-n">01</span><div><h3>Enter recent readings</h3><p>Choose a city and date, then add today's AQI, earlier values and rolling averages.</p></div></li>
+      <li class="step"><span class="step-n">02</span><div><h3>Model predicts</h3><p>A trained Random Forest estimates tomorrow's AQI category.</p></div></li>
+      <li class="step"><span class="step-n">03</span><div><h3>Read the probabilities</h3><p>See the likelihood of each of the six categories, not just one label.</p></div></li>
+    </ol>
+  </div>
+
+  <div class="container">
+
+    {% if model_error %}
+    <div class="alert alert-danger notice mt-4" role="alert">
+      <strong>The prediction model could not be loaded.</strong> {{ model_error }}
+      See the troubleshooting section of the README.
+    </div>
+    {% endif %}
+    {% if data_error %}
+    <div class="alert alert-warning notice mt-4" role="alert">
+      <strong>Historical charts are unavailable.</strong> {{ data_error }}
+    </div>
+    {% endif %}
+
+    <!-- Cities -->
+    <section id="cities" class="section">
+      <div class="section-head">
+        <span class="eyebrow">01 · Coverage</span>
+        <h2 class="section-title">Supported cities</h2>
+        <p class="section-sub">The model was trained on data from these {{ cities|length }} cities. Predictions for any other city are not available.</p>
+      </div>
+      <ul class="city-list">
+        {% for city in cities %}<li class="city-chip">{{ city }}</li>{% endfor %}
+      </ul>
+    </section>
+
+    <!-- Prediction -->
+    <section id="predict" class="section">
+      <div class="section-head">
+        <span class="eyebrow">02 · Forecast</span>
+        <h2 class="section-title">Predict the next day's AQI category</h2>
+        <p class="section-sub">Pick the date of your latest AQI reading. The prediction is for the day after that date. All fields are required, and nothing is filled in for you.</p>
+      </div>
+
+      <div class="row g-4">
+        <div class="col-lg-7">
+          <div class="card panel form-panel">
+            <div class="panel-head">
+              <span class="panel-label">Input readings</span>
+              <span class="panel-hint">AQI values, 0 and above</span>
+            </div>
+            <div class="card-body p-4 pt-3">
+              <form id="predict-form" novalidate>
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label for="city" class="form-label">City</label>
+                    <select id="city" name="city" class="form-select" required {% if not cities %}disabled{% endif %}>
+                      <option value="">Select a city</option>
+                      {% for city in cities %}<option value="{{ city }}">{{ city }}</option>{% endfor %}
+                    </select>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                  <div class="col-md-6">
+                    <label for="date" class="form-label">Date of the current AQI reading</label>
+                    <input type="date" id="date" name="date" class="form-control" required>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                </div>
+
+                <h3 class="group-title"><span>A</span>Today's reading</h3>
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label for="aqi" class="form-label">Current AQI</label>
+                    <input type="number" id="aqi" name="aqi" class="form-control" min="0" step="any" inputmode="decimal" required>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                </div>
+
+                <h3 class="group-title"><span>B</span>Previous days</h3>
+                <div class="row g-3">
+                  <div class="col-6 col-md-3">
+                    <label for="lag1" class="form-label">AQI 1 day ago</label>
+                    <input type="number" id="lag1" name="lag1" class="form-control" min="0" step="any" inputmode="decimal" required>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                  <div class="col-6 col-md-3">
+                    <label for="lag2" class="form-label">AQI 2 days ago</label>
+                    <input type="number" id="lag2" name="lag2" class="form-control" min="0" step="any" inputmode="decimal" required>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                  <div class="col-6 col-md-3">
+                    <label for="lag3" class="form-label">AQI 3 days ago</label>
+                    <input type="number" id="lag3" name="lag3" class="form-control" min="0" step="any" inputmode="decimal" required>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                  <div class="col-6 col-md-3">
+                    <label for="lag7" class="form-label">AQI 7 days ago</label>
+                    <input type="number" id="lag7" name="lag7" class="form-control" min="0" step="any" inputmode="decimal" required>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                </div>
+
+                <h3 class="group-title"><span>C</span>Rolling averages</h3>
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label for="roll3" class="form-label">3-day rolling average</label>
+                    <input type="number" id="roll3" name="roll3" class="form-control" min="0" step="any" inputmode="decimal" required>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                  <div class="col-md-6">
+                    <label for="roll7" class="form-label">7-day rolling average</label>
+                    <input type="number" id="roll7" name="roll7" class="form-control" min="0" step="any" inputmode="decimal" required>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                </div>
+
+                <p class="form-note">
+                  Month, day of week, day of year and the month sine/cosine values are calculated from the date automatically.
+                </p>
+
+                <div class="form-actions">
+                  <button type="submit" id="submit-btn" class="btn btn-brand" {% if model_error %}disabled{% endif %}>
+                    <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+                    <span class="btn-label">Predict category</span>
+                  </button>
+                  <button type="button" id="example-btn" class="btn btn-outline-brand">Fill sample values</button>
+                  <button type="reset" id="reset-btn" class="btn btn-text">Clear</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-5">
+          <div class="card panel result-panel" id="result-panel" aria-live="polite">
+            <div class="panel-head panel-head-dark">
+              <span class="panel-label">Forecast output</span>
+              <span class="live-dot" aria-hidden="true"></span>
+            </div>
+            <div class="card-body p-4">
+              <div id="result-empty" class="result-empty">
+                <div class="empty-gauge" aria-hidden="true">
+                  {% for c in categories %}<span style="--seg:{{ c.color }}"></span>{% endfor %}
+                </div>
+                <h3 class="result-heading">Prediction result</h3>
+                <p class="text-muted-2 mb-0">Fill in the form and choose Predict category. The forecast category and the model's probability for each category will appear here.</p>
+              </div>
+
+              <div id="result-error" class="alert alert-danger d-none mb-0" role="alert"></div>
+
+              <div id="result-body" class="d-none">
+                <p class="result-when mb-1">Forecast for <strong id="res-date"></strong> in <strong id="res-city"></strong></p>
+                <div class="result-category" id="res-badge">
+                  <span class="result-kicker">Most likely category</span>
+                  <span id="res-category"></span>
+                </div>
+                <p class="result-meta"><span id="res-range"></span> on the AQI scale. Model confidence <strong id="res-conf"></strong>.</p>
+                <p id="res-explain" class="result-explain"></p>
+
+                <div id="res-warnings"></div>
+
+                <h3 class="result-heading mt-4">Probability by category</h3>
+                <div id="res-probs" class="probs"></div>
+
+                <div class="disclaimer">
+                  This is a machine learning estimate, not an official government AQI reading or forecast. Do not use it for health or safety decisions. Refer to CPCB or your local authority for official data.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Historical data -->
+    <section id="insights" class="section">
+      <div class="section-head d-flex flex-wrap align-items-end justify-content-between gap-3">
+        <div>
+          <span class="eyebrow">03 · Insights</span>
+          <h2 class="section-title">Historical AQI data</h2>
+          <p class="section-sub mb-0">Charts are built from the cleaned dataset used to train the model. Hover over a chart for exact values.</p>
+        </div>
+        <div class="dash-filter">
+          <label for="dash-city" class="form-label mb-1">Show data for</label>
+          <select id="dash-city" class="form-select">
+            <option value="All">All cities</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="dash-message" class="alert alert-secondary d-none" role="status"></div>
+
+      <div id="dash-summary" class="summary-row d-none">
+        <div><span class="summary-label">Daily records</span><span class="summary-value" id="sum-rows"></span></div>
+        <div><span class="summary-label">Average AQI</span><span class="summary-value" id="sum-mean"></span></div>
+        <div><span class="summary-label">Period covered</span><span class="summary-value summary-value-sm" id="sum-range"></span></div>
+      </div>
+
+      <div class="row g-4" id="dash-charts">
+        <div class="col-12">
+          <div class="card panel chart-panel"><div class="card-body p-3 p-md-4">
+            <h3 class="chart-title">AQI trend over time</h3>
+            <p class="chart-sub">Monthly average AQI</p>
+            <div id="chart-trend" class="chart"></div>
+          </div></div>
+        </div>
+        <div class="col-lg-7">
+          <div class="card panel chart-panel"><div class="card-body p-3 p-md-4">
+            <h3 class="chart-title">Average AQI by city</h3>
+            <p class="chart-sub">All cities, whole period</p>
+            <div id="chart-compare" class="chart"></div>
+          </div></div>
+        </div>
+        <div class="col-lg-5">
+          <div class="card panel chart-panel"><div class="card-body p-3 p-md-4">
+            <h3 class="chart-title">AQI category distribution</h3>
+            <p class="chart-sub">Number of days in each category</p>
+            <div id="chart-dist" class="chart"></div>
+          </div></div>
+        </div>
+        <div class="col-12">
+          <div class="card panel chart-panel"><div class="card-body p-3 p-md-4">
+            <h3 class="chart-title">Seasonal pattern</h3>
+            <p class="chart-sub">Average AQI by calendar month</p>
+            <div id="chart-season" class="chart"></div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- About -->
+    <section id="about" class="section">
+      <div class="section-head">
+        <span class="eyebrow">04 · Method</span>
+        <h2 class="section-title">About this project</h2>
+      </div>
+      <div class="row g-4">
+        <div class="col-md-6">
+          <div class="card panel h-100 about-card"><div class="card-body p-4">
+            <span class="about-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
+            </span>
+            <h3 class="result-heading">How it works</h3>
+            <p>The app uses a saved scikit-learn pipeline (median imputation followed by a {{ model_info.name }}). It was trained on features built from AQI lag values, rolling averages, seasonal terms and the city. The same 38 feature columns, in the same order, are rebuilt for every request. The model is loaded once when the server starts and is never retrained.</p>
+            <p class="mb-0">The reported test performance is {{ model_info.accuracy }} accuracy and {{ model_info.macro_f1 }} macro F1-score. The model predicts a category, not an exact AQI number.</p>
+          </div></div>
+        </div>
+        <div class="col-md-6">
+          <div class="card panel h-100 about-card about-card-warn"><div class="card-body p-4">
+            <span class="about-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/></svg>
+            </span>
+            <h3 class="result-heading">Limitations</h3>
+            <ul class="mb-0 limits">
+              <li>This app does not show live AQI readings and is not a real-time forecast. It only uses the values you type in.</li>
+              <li>Accuracy is lower for rarer categories, so check the probabilities rather than relying on one label.</li>
+              <li>The model only knows the cities and the period in its training data.</li>
+              <li>Results are an estimate and not an official government AQI reading.</li>
+            </ul>
+          </div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="app-footer">
+  <div class="aqi-strip" aria-hidden="true"></div>
+  <div class="container">
+    <div class="row g-4 footer-main">
+      <div class="col-lg-5">
+        <a class="navbar-brand footer-brand" href="#top">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3M3 12h6"/></svg>
+          </span>
+          <span class="brand-text">Vayu<small>AQI Forecast · Indian Cities</small></span>
+        </a>
+        <p class="footer-text">Next-day AQI category prediction for Indian cities. A machine learning and Flask project.</p>
+      </div>
+      <div class="col-6 col-lg-3">
+        <h4 class="footer-head">Navigate</h4>
+        <ul class="footer-links">
+          <li><a href="#cities">Supported cities</a></li>
+          <li><a href="#predict">Run a forecast</a></li>
+          <li><a href="#insights">Historical data</a></li>
+          <li><a href="#about">About the model</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-4">
+        <h4 class="footer-head">Important</h4>
+        <p class="footer-text mb-0">Predictions are machine learning estimates, not official government AQI readings. For official data, refer to CPCB or your local authority.</p>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>Built with Flask, scikit-learn and Plotly.</span>
+      <a href="#top">Back to top ↑</a>
+    </div>
+  </div>
+</footer>
+
+<script id="app-config" type="application/json">{{ config|tojson }}</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+</html>

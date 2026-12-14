@@ -1,0 +1,76 @@
+{
+  "accuracy": 0.7667281956622058,
+  "macro_f1": 0.7003038084540596,
+  "per_class_f1": {
+    "Good": 0.7673,
+    "Satisfactory": 0.8186,
+    "Moderate": 0.7681,
+    "Poor": 0.525,
+    "Very Poor": 0.5979,
+    "Severe": 0.725
+  },
+  "confusion_matrix": [
+    [
+      399,
+      118,
+      3,
+      0,
+      0,
+      0
+    ],
+    [
+      119,
+      1550,
+      248,
+      4,
+      0,
+      0
+    ],
+    [
+      2,
+      196,
+      1098,
+      141,
+      12,
+      1
+    ],
+    [
+      0,
+      1,
+      56,
+      163,
+      52,
+      5
+    ],
+    [
+      0,
+      0,
+      4,
+      33,
+      84,
+      10
+    ],
+    [
+      0,
+      1,
+      0,
+      3,
+      2,
+      29
+    ]
+  ],
+  "test_start": "2020-01-01",
+  "train_rows": 20009,
+  "test_rows": 4334,
+  "model": "Pipeline(SimpleImputer(median) -> RandomForestClassifier)",
+  "params": {
+    "n_estimators": 300,
+    "max_depth": 15,
+    "min_samples_split": 5,
+    "min_samples_leaf": 2,
+    "class_weight": "balanced",
+    "random_state": 42
+  },
+  "sklearn_version": "1.6.1",
+  "trained_at": "2026-12-14T10:38:05+00:00"
+}

@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: vayu-aqi-forecast
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
